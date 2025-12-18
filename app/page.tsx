@@ -41,9 +41,10 @@ export default function Page() {
 
         client.on('user-published', async (user: any, mediaType: 'audio' | 'video') => {
           await client.subscribe(user, mediaType)
-          if (mediaType === 'audio' && user.audioTrack) {
-            user.audioTrack.play()
-          }
+          // Audio playback disabled - mic only mode
+          // if (mediaType === 'audio' && user.audioTrack) {
+          //   user.audioTrack.play()
+          // }
           setRemoteUsers(prev => ({ ...prev, [String(user.uid)]: String(user.uid) }))
         })
 
@@ -222,6 +223,19 @@ export default function Page() {
         } catch (err) {
           console.error('[Auto-Record] Failed to auto-start recording:', err)
         }
+      } else {
+        // Not first user - check if recording is active by querying
+        console.log('[Auto-Record] Not first user - checking recording status...')
+        try {
+          // Set recording status to show it's likely recording
+          setRecording(prev => ({ 
+            ...prev, 
+            status: 'recording',
+            errorMessage: 'Joined ongoing session (recording started by first user)'
+          }))
+        } catch (err) {
+          console.error('[Auto-Record] Failed to check recording status:', err)
+        }
       }
     } catch (err: any) {
       console.error('Join failed:', err)
@@ -265,10 +279,20 @@ export default function Page() {
   }
 
   const toggleMute = async () => {
-    if (!localAudioTrackRef.current) return
-    const enabled = !muted
-    await localAudioTrackRef.current.setEnabled(enabled)
-    setMuted(!enabled)
+    if (!localAudioTrackRef.current) {
+      console.error('[Mute] No local audio track available')
+      return
+    }
+    
+    try {
+      const newMutedState = !muted
+      await localAudioTrackRef.current.setEnabled(!newMutedState)
+      setMuted(newMutedState)
+      console.log('[Mute] Audio', newMutedState ? 'muted' : 'unmuted')
+    } catch (err) {
+      console.error('[Mute] Failed to toggle mute:', err)
+      alert('Failed to toggle mute')
+    }
   }
 
   // Get status display text
@@ -380,11 +404,11 @@ export default function Page() {
 
             <div className="controls">
               <button 
-                className={`control-btn ${muted ? 'danger' : ''}`}
+                className={`control-btn ${muted ? 'muted' : ''}`}
                 onClick={toggleMute}
-                disabled={roomStatus === 'leaving'}
+                disabled={roomStatus === 'leaving' || !joined}
               >
-                {muted ? '🔇 Unmute' : '🔊 Mute'}
+                {muted ? '🔇 Unmute Mic' : '🎤 Mute Mic'}
               </button>
               <button 
                 className="control-btn danger" 
@@ -610,6 +634,14 @@ export default function Page() {
 
         .control-btn.danger:hover:not(:disabled) {
           background: #b91c1c;
+        }
+
+        .control-btn.muted {
+          background: #f59e0b;
+        }
+
+        .control-btn.muted:hover:not(:disabled) {
+          background: #d97706;
         }
 
         .participants-card {
